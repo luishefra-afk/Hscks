@@ -1,0 +1,579 @@
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+-- Reemplaza este ID por el de tu imagen subida a Roblox (ej. "rbxassetid://1234567890")
+local CIRCLE_IMAGE_ID = "rbxassetid://TU_ASSET_ID_AQUI"
+-- Respaldo del logotipo original de Roblox si no carga el thumbnail automático
+local AVATAR_LOGO_ID = "rbxassetid://TU_ASSET_ID_AQUI"
+local CREATOR_USERNAME = "Tornado_6386"
+
+-- Variables de estado
+local savedCFrame = nil
+local spawnCFrame = nil
+local infiniteJumpEnabled = false
+local currentSpeed = 16
+local currentJump = 50
+local MAX_VALUE = 2000
+
+-- Variables de estado adicionales
+local antiLavaEnabled = false
+local rainbowEspEnabled = false
+local espHighlights = {}
+local noclipEnabled = false
+local fullBrightEnabled = false
+local originalAmbient = Lighting.Ambient
+local originalOutdoorAmbient = Lighting.OutdoorAmbient
+local originalBrightness = Lighting.Brightness
+
+-- Crear ScreenGui principal
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "MovementDevMenu"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = playerGui
+
+-- Mini círculo para reabrir el panel (oculto inicialmente)
+local reopenCircle = Instance.new("ImageButton")
+reopenCircle.Name = "ReopenPanelCircle"
+reopenCircle.Size = UDim2.new(0, 56, 0, 56)
+reopenCircle.Position = UDim2.new(0.05, 0, 0.25, 0)
+reopenCircle.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
+reopenCircle.Image = CIRCLE_IMAGE_ID
+reopenCircle.ScaleType = Enum.ScaleType.Crop
+reopenCircle.Visible = false
+reopenCircle.Active = true
+reopenCircle.Draggable = true
+reopenCircle.Parent = screenGui
+
+local circleCorner = Instance.new("UICorner")
+circleCorner.CornerRadius = UDim.new(1, 0)
+circleCorner.Parent = reopenCircle
+
+local circleStroke = Instance.new("UIStroke")
+circleStroke.Color = Color3.fromRGB(0, 170, 255)
+circleStroke.Thickness = 2
+circleStroke.Parent = reopenCircle
+
+-- Marco principal (Grande: ~mitad de pantalla, desde zona del logo/menú de Roblox hasta zona del salto)
+local mainFrame = Instance.new("Frame")
+mainFrame.Name = "MainFrame"
+mainFrame.Size = UDim2.new(0.45, 0, 0.72, 0)
+mainFrame.Position = UDim2.new(0.03, 0, 0.06, 0)
+mainFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 35)
+mainFrame.BorderSizePixel = 0
+mainFrame.Active = true
+mainFrame.Draggable = true
+mainFrame.Parent = screenGui
+
+local uiCorner = Instance.new("UICorner")
+uiCorner.CornerRadius = UDim.new(0, 8)
+uiCorner.Parent = mainFrame
+
+-- Título
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 38)
+title.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
+title.Text = "Panel de Movimiento"
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.Font = Enum.Font.GothamBold
+title.TextSize = 14
+title.TextTruncate = Enum.TextTruncate.None
+title.Parent = mainFrame
+
+local titleCorner = Instance.new("UICorner")
+titleCorner.CornerRadius = UDim.new(0, 8)
+titleCorner.Parent = title
+
+-- Botón de tacha (✕) para ocultar el panel y mostrar el mini círculo
+local btnClose = Instance.new("TextButton")
+btnClose.Name = "CloseButton"
+btnClose.Size = UDim2.new(0, 28, 0, 26)
+btnClose.Position = UDim2.new(1, -34, 0, 6)
+btnClose.BackgroundColor3 = Color3.fromRGB(175, 45, 55)
+btnClose.Text = "✕"
+btnClose.TextColor3 = Color3.fromRGB(255, 255, 255)
+btnClose.Font = Enum.Font.GothamBold
+btnClose.TextSize = 13
+btnClose.Parent = title
+
+local closeCorner = Instance.new("UICorner")
+closeCorner.CornerRadius = UDim.new(0, 5)
+closeCorner.Parent = btnClose
+
+-- Pestañas: Hacks, Créditos, Creador y Red Social
+local tabHacks = Instance.new("TextButton")
+tabHacks.Size = UDim2.new(0.23, 0, 0, 30)
+tabHacks.Position = UDim2.new(0.015, 0, 0, 42)
+tabHacks.BackgroundColor3 = Color3.fromRGB(0, 140, 220)
+tabHacks.Text = "Hacks"
+tabHacks.TextColor3 = Color3.fromRGB(255, 255, 255)
+tabHacks.Font = Enum.Font.GothamBold
+tabHacks.TextSize = 10
+tabHacks.TextTruncate = Enum.TextTruncate.None
+tabHacks.Parent = mainFrame
+
+local tabHacksCorner = Instance.new("UICorner")
+tabHacksCorner.CornerRadius = UDim.new(0, 6)
+tabHacksCorner.Parent = tabHacks
+
+local tabCredits = Instance.new("TextButton")
+tabCredits.Size = UDim2.new(0.23, 0, 0, 30)
+tabCredits.Position = UDim2.new(0.26, 0, 0, 42)
+tabCredits.BackgroundColor3 = Color3.fromRGB(50, 50, 62)
+tabCredits.Text = "Créditos"
+tabCredits.TextColor3 = Color3.fromRGB(220, 220, 230)
+tabCredits.Font = Enum.Font.GothamBold
+tabCredits.TextSize = 10
+tabCredits.TextTruncate = Enum.TextTruncate.None
+tabCredits.Parent = mainFrame
+
+local tabCreditsCorner = Instance.new("UICorner")
+tabCreditsCorner.CornerRadius = UDim.new(0, 6)
+tabCreditsCorner.Parent = tabCredits
+
+local tabCreator = Instance.new("TextButton")
+tabCreator.Size = UDim2.new(0.23, 0, 0, 30)
+tabCreator.Position = UDim2.new(0.505, 0, 0, 42)
+tabCreator.BackgroundColor3 = Color3.fromRGB(50, 50, 62)
+tabCreator.Text = "Creador"
+tabCreator.TextColor3 = Color3.fromRGB(220, 220, 230)
+tabCreator.Font = Enum.Font.GothamBold
+tabCreator.TextSize = 10
+tabCreator.TextTruncate = Enum.TextTruncate.None
+tabCreator.Parent = mainFrame
+
+local tabCreatorCorner = Instance.new("UICorner")
+tabCreatorCorner.CornerRadius = UDim.new(0, 6)
+tabCreatorCorner.Parent = tabCreator
+
+local tabSocial = Instance.new("TextButton")
+tabSocial.Size = UDim2.new(0.23, 0, 0, 30)
+tabSocial.Position = UDim2.new(0.75, 0, 0, 42)
+tabSocial.BackgroundColor3 = Color3.fromRGB(50, 50, 62)
+tabSocial.Text = "Red Social"
+tabSocial.TextColor3 = Color3.fromRGB(220, 220, 230)
+tabSocial.Font = Enum.Font.GothamBold
+tabSocial.TextSize = 10
+tabSocial.TextTruncate = Enum.TextTruncate.None
+tabSocial.Parent = mainFrame
+
+local tabSocialCorner = Instance.new("UICorner")
+tabSocialCorner.CornerRadius = UDim.new(0, 6)
+tabSocialCorner.Parent = tabSocial
+
+-- Contenedor deslizante (arriba y abajo) para los botones del panel (Hacks)
+local scrollContainer = Instance.new("ScrollingFrame")
+scrollContainer.Name = "ButtonsScroll"
+scrollContainer.Size = UDim2.new(1, -12, 1, -82)
+scrollContainer.Position = UDim2.new(0, 6, 0, 76)
+scrollContainer.BackgroundTransparency = 1
+scrollContainer.BorderSizePixel = 0
+scrollContainer.ScrollBarThickness = 5
+scrollContainer.CanvasSize = UDim2.new(0, 0, 0, 0)
+scrollContainer.Visible = true
+scrollContainer.Parent = mainFrame
+
+local listLayout = Instance.new("UIListLayout")
+listLayout.Padding = UDim.new(0, 8)
+listLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+listLayout.SortOrder = Enum.SortOrder.LayoutOrder
+listLayout.Parent = scrollContainer
+
+listLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+	scrollContainer.CanvasSize = UDim2.new(0, 0, 0, listLayout.AbsoluteContentSize.Y + 12)
+end)
+
+-- Segunda pestaña: Créditos (deslizable hacia arriba y abajo)
+local creditsFrame = Instance.new("ScrollingFrame")
+creditsFrame.Name = "CreditsFrame"
+creditsFrame.Size = UDim2.new(1, -12, 1, -82)
+creditsFrame.Position = UDim2.new(0, 6, 0, 76)
+creditsFrame.BackgroundColor3 = Color3.fromRGB(35, 35, 42)
+creditsFrame.BorderSizePixel = 0
+creditsFrame.ScrollBarThickness = 5
+creditsFrame.CanvasSize = UDim2.new(0, 0, 0, 700)
+creditsFrame.Visible = false
+creditsFrame.Parent = mainFrame
+
+local creditsCorner = Instance.new("UICorner")
+creditsCorner.CornerRadius = UDim.new(0, 8)
+creditsCorner.Parent = creditsFrame
+
+local creditsLayout = Instance.new("UIListLayout")
+creditsLayout.Padding = UDim.new(0, 8)
+creditsLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+creditsLayout.SortOrder = Enum.SortOrder.LayoutOrder
+creditsLayout.Parent = creditsFrame
+
+local creditsHeader = Instance.new("TextLabel")
+creditsHeader.LayoutOrder = 0
+creditsHeader.Size = UDim2.new(1, -8, 0, 24)
+creditsHeader.BackgroundTransparency = 1
+creditsHeader.Text = "Créditos"
+creditsHeader.TextColor3 = Color3.fromRGB(0, 170, 255)
+creditsHeader.Font = Enum.Font.GothamBold
+creditsHeader.TextSize = 14
+creditsHeader.TextTruncate = Enum.TextTruncate.None
+creditsHeader.Parent = creditsFrame
+
+local logoImage = Instance.new("ImageLabel")
+logoImage.LayoutOrder = 1
+logoImage.Size = UDim2.new(0, 90, 0, 90)
+logoImage.BackgroundColor3 = Color3.fromRGB(50, 50, 62)
+logoImage.Image = AVATAR_LOGO_ID
+logoImage.ScaleType = Enum.ScaleType.Crop
+logoImage.Parent = creditsFrame
+
+local logoCorner = Instance.new("UICorner")
+logoCorner.CornerRadius = UDim.new(1, 0)
+logoCorner.Parent = logoImage
+
+local creditsUser = Instance.new("TextLabel")
+creditsUser.LayoutOrder = 2
+creditsUser.Size = UDim2.new(1, -8, 0, 26)
+creditsUser.BackgroundTransparency = 1
+creditsUser.Text = CREATOR_USERNAME
+creditsUser.TextColor3 = Color3.fromRGB(255, 225, 90)
+creditsUser.Font = Enum.Font.GothamBold
+creditsUser.TextSize = 12
+creditsUser.TextTruncate = Enum.TextTruncate.None
+creditsUser.Parent = creditsFrame
+
+local creditsText = Instance.new("TextLabel")
+creditsText.LayoutOrder = 3
+creditsText.Size = UDim2.new(1, -8, 0, 540)
+creditsText.BackgroundTransparency = 1
+creditsText.Text = [[
+Créditos
+
+Tornado_6386
+
+• Creador principal: Tornado_6386
+• Logotipo original de Roblox: Tornado_6386
+• Idea original del panel: Tornado_6386
+• Diseño del menú y pestañas: Tornado_6386
+• Dirección creativa: Tornado_6386
+• Pruebas y ajustes: Tornado_6386
+• Estilo visual y colores: Tornado_6386
+• Organización general: Tornado_6386
+• Dedicatoria especial a Tornado_6386 por ser el autor de este proyecto.
+
+Desliza hacia arriba o hacia abajo para leer todos los créditos de Tornado_6386.
+]]
+creditsText.TextColor3 = Color3.fromRGB(235, 235, 245)
+creditsText.TextWrapped = true
+creditsText.TextXAlignment = Enum.TextXAlignment.Center
+creditsText.TextYAlignment = Enum.TextYAlignment.Top
+creditsText.TextTruncate = Enum.TextTruncate.None
+creditsText.Font = Enum.Font.Gotham
+creditsText.TextSize = 11
+creditsText.Parent = creditsFrame
+
+creditsLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+	creditsFrame.CanvasSize = UDim2.new(0, 0, 0, creditsLayout.AbsoluteContentSize.Y + 20)
+end)
+
+-- Tercera pestaña: Creador
+local creatorFrame = Instance.new("ScrollingFrame")
+creatorFrame.Name = "CreatorFrame"
+creatorFrame.Size = UDim2.new(1, -12, 1, -82)
+creatorFrame.Position = UDim2.new(0, 6, 0, 76)
+creatorFrame.BackgroundColor3 = Color3.fromRGB(35, 35, 42)
+creatorFrame.BorderSizePixel = 0
+creatorFrame.ScrollBarThickness = 5
+creatorFrame.CanvasSize = UDim2.new(0, 0, 0, 320)
+creatorFrame.Visible = false
+creatorFrame.Parent = mainFrame
+
+local creatorCorner = Instance.new("UICorner")
+creatorCorner.CornerRadius = UDim.new(0, 8)
+creatorCorner.Parent = creatorFrame
+
+local creatorLayout = Instance.new("UIListLayout")
+creatorLayout.Padding = UDim.new(0, 8)
+creatorLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+creatorLayout.SortOrder = Enum.SortOrder.LayoutOrder
+creatorLayout.Parent = creatorFrame
+
+local creatorHeader = Instance.new("TextLabel")
+creatorHeader.LayoutOrder = 0
+creatorHeader.Size = UDim2.new(1, -8, 0, 24)
+creatorHeader.BackgroundTransparency = 1
+creatorHeader.Text = "Creador"
+creatorHeader.TextColor3 = Color3.fromRGB(0, 170, 255)
+creatorHeader.Font = Enum.Font.GothamBold
+creatorHeader.TextSize = 14
+creatorHeader.TextTruncate = Enum.TextTruncate.None
+creatorHeader.Parent = creatorFrame
+
+local creatorLogo = Instance.new("ImageLabel")
+creatorLogo.LayoutOrder = 1
+creatorLogo.Size = UDim2.new(0, 90, 0, 90)
+creatorLogo.BackgroundColor3 = Color3.fromRGB(50, 50, 62)
+creatorLogo.Image = AVATAR_LOGO_ID
+creatorLogo.ScaleType = Enum.ScaleType.Crop
+creatorLogo.Parent = creatorFrame
+
+local creatorLogoCorner = Instance.new("UICorner")
+creatorLogoCorner.CornerRadius = UDim.new(1, 0)
+creatorLogoCorner.Parent = creatorLogo
+
+local creatorUser = Instance.new("TextLabel")
+creatorUser.LayoutOrder = 2
+creatorUser.Size = UDim2.new(1, -8, 0, 26)
+creatorUser.BackgroundTransparency = 1
+creatorUser.Text = CREATOR_USERNAME
+creatorUser.TextColor3 = Color3.fromRGB(255, 225, 90)
+creatorUser.Font = Enum.Font.GothamBold
+creatorUser.TextSize = 12
+creatorUser.TextTruncate = Enum.TextTruncate.None
+creatorUser.Parent = creatorFrame
+
+creatorLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+	creatorFrame.CanvasSize = UDim2.new(0, 0, 0, creatorLayout.AbsoluteContentSize.Y + 20)
+end)
+
+-- Cuarta pestaña: Red Social
+local socialFrame = Instance.new("ScrollingFrame")
+socialFrame.Name = "SocialFrame"
+socialFrame.Size = UDim2.new(1, -12, 1, -82)
+socialFrame.Position = UDim2.new(0, 6, 0, 76)
+socialFrame.BackgroundColor3 = Color3.fromRGB(35, 35, 42)
+socialFrame.BorderSizePixel = 0
+socialFrame.ScrollBarThickness = 5
+socialFrame.CanvasSize = UDim2.new(0, 0, 0, 320)
+socialFrame.Visible = false
+socialFrame.Parent = mainFrame
+
+local socialCorner = Instance.new("UICorner")
+socialCorner.CornerRadius = UDim.new(0, 8)
+socialCorner.Parent = socialFrame
+
+local socialLayout = Instance.new("UIListLayout")
+socialLayout.Padding = UDim.new(0, 10)
+socialLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+socialLayout.SortOrder = Enum.SortOrder.LayoutOrder
+socialLayout.Parent = socialFrame
+
+local socialPadding = Instance.new("UIPadding")
+socialPadding.PaddingTop = UDim.new(0, 12)
+socialPadding.PaddingLeft = UDim.new(0, 8)
+socialPadding.PaddingRight = UDim.new(0, 8)
+socialPadding.Parent = socialFrame
+
+local socialHeader = Instance.new("TextLabel")
+socialHeader.LayoutOrder = 0
+socialHeader.Size = UDim2.new(1, 0, 0, 24)
+socialHeader.BackgroundTransparency = 1
+socialHeader.Text = "Red Social"
+socialHeader.TextColor3 = Color3.fromRGB(0, 170, 255)
+socialHeader.Font = Enum.Font.GothamBold
+socialHeader.TextSize = 14
+socialHeader.TextTruncate = Enum.TextTruncate.None
+socialHeader.Parent = socialFrame
+
+local youtubeUrl = "https://www.youtube.com/@IT_SKAS"
+local tiktokUrl = "https://www.tiktok.com/@its_tst4"
+
+local btnYouTube = Instance.new("TextButton")
+btnYouTube.LayoutOrder = 1
+btnYouTube.Size = UDim2.new(0.95, 0, 0, 44)
+btnYouTube.BackgroundColor3 = Color3.fromRGB(200, 35, 35)
+btnYouTube.Text = "YouTube: " .. youtubeUrl
+btnYouTube.TextColor3 = Color3.fromRGB(255, 255, 255)
+btnYouTube.Font = Enum.Font.GothamBold
+btnYouTube.TextSize = 11
+btnYouTube.TextWrapped = true
+btnYouTube.Parent = socialFrame
+
+local btnYouTubeCorner = Instance.new("UICorner")
+btnYouTubeCorner.CornerRadius = UDim.new(0, 6)
+btnYouTubeCorner.Parent = btnYouTube
+
+local btnTikTok = Instance.new("TextButton")
+btnTikTok.LayoutOrder = 2
+btnTikTok.Size = UDim2.new(0.95, 0, 0, 44)
+btnTikTok.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
+btnTikTok.Text = "TikTok: " .. tiktokUrl
+btnTikTok.TextColor3 = Color3.fromRGB(255, 255, 255)
+btnTikTok.Font = Enum.Font.GothamBold
+btnTikTok.TextSize = 11
+btnTikTok.TextWrapped = true
+btnTikTok.Parent = socialFrame
+
+local btnTikTokCorner = Instance.new("UICorner")
+btnTikTokCorner.CornerRadius = UDim.new(0, 6)
+btnTikTokCorner.Parent = btnTikTok
+
+local socialStatus = Instance.new("TextLabel")
+socialStatus.LayoutOrder = 3
+socialStatus.Size = UDim2.new(1, 0, 0, 48)
+socialStatus.BackgroundTransparency = 1
+socialStatus.Text = "Toca YouTube o TikTok para copiar el enlace."
+socialStatus.TextColor3 = Color3.fromRGB(220, 220, 230)
+socialStatus.Font = Enum.Font.Gotham
+socialStatus.TextSize = 11
+socialStatus.TextWrapped = true
+socialStatus.Parent = socialFrame
+
+local function handleSocialClick(button, labelPrefix, url)
+	local copied = false
+	pcall(function()
+		if setclipboard then
+			setclipboard(url)
+			copied = true
+		elseif toclipboard then
+			toclipboard(url)
+			copied = true
+		end
+	end)
+
+	if copied then
+		socialStatus.Text = labelPrefix .. " copiado:\n" .. url
+		button.Text = "¡Copiado! " .. url
+	else
+		socialStatus.Text = "Enlace de " .. labelPrefix .. ":\n" .. url
+		button.Text = labelPrefix .. ": " .. url
+	end
+
+	task.wait(1.5)
+	button.Text = labelPrefix .. ": " .. url
+end
+
+btnYouTube.MouseButton1Click:Connect(function()
+	handleSocialClick(btnYouTube, "YouTube", youtubeUrl)
+end)
+
+btnTikTok.MouseButton1Click:Connect(function()
+	handleSocialClick(btnTikTok, "TikTok", tiktokUrl)
+end)
+
+socialLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+	socialFrame.CanvasSize = UDim2.new(0, 0, 0, socialLayout.AbsoluteContentSize.Y + 24)
+end)
+
+-- Cargar el logotipo/avatar original de Roblox de Tornado_6386
+task.spawn(function()
+	local okId, userId = pcall(function()
+		return Players:GetUserIdFromNameAsync(CREATOR_USERNAME)
+	end)
+	if okId and userId then
+		local okThumb, thumbUrl = pcall(function()
+			return Players:GetUserThumbnailAsync(
+				userId,
+				Enum.ThumbnailType.AvatarBust,
+				Enum.ThumbnailSize.Size420x420
+			)
+		end)
+		if okThumb and thumbUrl then
+			if logoImage then
+				logoImage.Image = thumbUrl
+			end
+			if creatorLogo then
+				creatorLogo.Image = thumbUrl
+			end
+		end
+	end
+end)
+
+-- Función auxiliar para crear botones dentro del contenedor deslizante
+local function createButton(text, order)
+	local btn = Instance.new("TextButton")
+	btn.LayoutOrder = order
+	btn.Size = UDim2.new(0.95, 0, 0, 36)
+	btn.BackgroundColor3 = Color3.fromRGB(60, 60, 70)
+	btn.Text = text
+	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	btn.Font = Enum.Font.GothamSemibold
+	btn.TextSize = 13
+	btn.Parent = scrollContainer
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 6)
+	corner.Parent = btn
+
+	return btn
+end
+
+-- Botones principales
+local btnSaveTP = createButton("TP Guardar", 1)
+local btnLoadTP = createButton("TP (Ir a guardado)", 2)
+local btnSpawnTP = createButton("TP al Spawn", 3)
+local btnInfJump = createButton("Infinite Jump: OFF", 4)
+local btnSpeedMenu = createButton("Velocidad ▶", 5)
+local btnJumpMenu = createButton("Supersalto ▶", 6)
+local btnAntiLava = createButton("Antilava: OFF", 7)
+local btnNoclip = createButton("Noclip: OFF", 8)
+local btnFullBright = createButton("FullBright: OFF", 9)
+local btnRainbowEsp = createButton("Jugadores ESP: OFF", 10)
+local btnBrainrotTP = createButton("TP Brainrots ▶", 11)
+
+-- Guardar posición inicial al aparecer
+task.spawn(function()
+	local char = player.Character or player.CharacterAdded:Wait()
+	local hrp = char:WaitForChild("HumanoidRootPart", 5)
+	if hrp then
+		spawnCFrame = hrp.CFrame
+	end
+end)
+
+player.CharacterAdded:Connect(function(char)
+	local hrp = char:WaitForChild("HumanoidRootPart", 5)
+	if hrp and not spawnCFrame then
+		spawnCFrame = hrp.CFrame
+	end
+end)
+
+-- Función auxiliar para crear Mini Menús con Slider
+local function createSliderMenu(labelName, posY, minVal, defaultVal, callback)
+	local subFrame = Instance.new("Frame")
+	subFrame.Size = UDim2.new(0, 210, 0, 75)
+	subFrame.Position = UDim2.new(1, 10, 0, posY)
+	subFrame.BackgroundColor3 = Color3.fromRGB(35, 35, 42)
+	subFrame.Visible = false
+	subFrame.Parent = mainFrame
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 8)
+	corner.Parent = subFrame
+
+	local infoLabel = Instance.new("TextLabel")
+	infoLabel.Size = UDim2.new(1, 0, 0, 25)
+	infoLabel.Position = UDim2.new(0, 0, 0, 5)
+	infoLabel.BackgroundTransparency = 1
+	infoLabel.Text = labelName .. ": " .. tostring(defaultVal)
+	infoLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+	infoLabel.Font = Enum.Font.Gotham
+	infoLabel.TextSize = 13
+	infoLabel.Parent = subFrame
+
+	-- Barra de fondo del slider
+	local sliderBg = Instance.new("Frame")
+	sliderBg.Size = UDim2.new(0.85, 0, 0, 10)
+	sliderBg.Position = UDim2.new(0.075, 0, 0, 42)
+	sliderBg.BackgroundColor3 = Color3.fromRGB(70, 70, 80)
+	sliderBg.BorderSizePixel = 0
+	sliderBg.Parent = subFrame
+
+	local bgCorner = Instance.new("UICorner")
+	bgCorner.CornerRadius = UDim.new(1, 0)
+	bgCorner.Parent = sliderBg
+
+	-- Relleno de la barra
+	local sliderFill = Instance.new("Frame")
+	local initialPercent = (defaultVal - minVal) / (MAX_VALUE - minVal)
+	sliderFill.Size = UDim2.new(initialPercent, 0, 1, 0)
+	sliderFill.BackgroundColor3 = Color3.fromRGB(0, 170, 255)
+	sliderFill.BorderSizePixel = 0
+	sliderFill.Parent = sliderBg
+
+	local fillCorner = Instance.new("UICorner")
+	fillCorner.CornerRadius = UDim.new(1, 0)
+	fillCorner.Parent = sliderFill
+
+	-- Perilla (Knob)
+	local knob = Instance.new
